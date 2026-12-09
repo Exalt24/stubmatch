@@ -72,6 +72,18 @@ def mutate(truth, edit):
     return json.dumps(record)
 
 
+def _plus(hhmm, minutes):
+    h, m = map(int, hhmm.split(":"))
+    total = h * 60 + m + minutes
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def _shift_leg_and_total(record):
+    trip = record["trips"][0]
+    trip["legs"][0]["block"] = _plus(trip["legs"][0]["block"], 10)
+    trip["block_total"] = _plus(trip["block_total"], 10)
+
+
 BAD_REPLIES = {
     "not json": lambda t: "I could not read that, sorry.",
     "json array": lambda t: "[1, 2, 3]",
@@ -82,6 +94,7 @@ BAD_REPLIES = {
     "legs do not connect": lambda t: mutate(t, lambda r: r["trips"][0]["legs"][1].update(origin="ZZC")),
     "block total does not add up": lambda t: mutate(t, lambda r: r["trips"][0].update(block_total="9:00")),
     "leg block does not match its times": lambda t: mutate(t, lambda r: r["trips"][0]["legs"][0].update(block="2:45")),
+    "leg block and trip total both shifted so they still add up": lambda t: mutate(t, _shift_leg_and_total),
     "invented trip": lambda t: mutate(t, lambda r: r["trips"].append({**r["trips"][0], "trip_id": "TR9999"})),
     "invented flight": lambda t: mutate(t, lambda r: r["trips"][0]["legs"][0].update(flight="LK999")),
     "invented aircraft": lambda t: mutate(t, lambda r: r["trips"][0]["legs"][0].update(reg="N999ZZ")),
