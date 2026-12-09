@@ -74,3 +74,41 @@ def pay_lines_any(draw):
             draw(st.integers(1, 600)), from_cents(draw(st.integers(1, 30000))), from_cents(draw(st.integers(-50000, 500000))),
         ))
     return out
+
+
+# ---- bidding -----------------------------------------------------------------------------------------------------
+
+from datetime import datetime  # noqa: E402
+
+from stubmatch.bidding import BidTrip, Limits, Pilot, Problem  # noqa: E402
+
+
+@st.composite
+def bid_trips(draw, max_trips: int = 11):
+    """Trips bunched into the first half of the month, so that many overlap or sit too close for rest."""
+    count = draw(st.integers(2, max_trips))
+    out = []
+    for n in range(1, count + 1):
+        start = datetime(2026, 3, draw(st.integers(1, 14)), draw(st.integers(0, 23)), draw(st.sampled_from([0, 30])))
+        end = start + timedelta(minutes=draw(st.integers(60, 2 * 24 * 60)))
+        days = frozenset(start.date() + timedelta(days=i) for i in range((end.date() - start.date()).days + 1))
+        out.append(BidTrip(f"OT{n:04d}", start, end, draw(st.integers(60, 900)), draw(st.integers(30, 600)), days))
+    return tuple(out)
+
+
+@st.composite
+def pilots_for(draw, trips, name="A"):
+    """A pilot who wants most trips, with limits that sometimes bind (credit, rest, days off, blackout days)."""
+    prefs = {t.trip_id: draw(st.integers(1, 10)) for t in trips if draw(st.integers(0, 9)) < 8}
+    black = frozenset(date(2026, 3, d) for d in draw(st.lists(st.integers(1, 20), max_size=2)))
+    limits = Limits(2026, 3, draw(st.integers(200, 4000)), draw(st.integers(0, 12 * 60)), draw(st.integers(0, 22)), black)
+    return Pilot(name, prefs, limits)
+
+
+@st.composite
+def bid_problems(draw, max_trips: int = 11):
+    trips = draw(bid_trips(max_trips))
+    pilot = draw(pilots_for(trips))
+    ids = [t.trip_id for t in trips]
+    pairs = draw(st.lists(st.tuples(st.sampled_from(ids), st.sampled_from(ids)).filter(lambda p: p[0] != p[1]), max_size=2))
+    return Problem(trips, pilot, frozenset(frozenset(p) for p in pairs))
