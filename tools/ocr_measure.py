@@ -77,12 +77,12 @@ class Tally:
         self.failures.extend(other.failures)
 
 
-def measure_schedule(image, truth_text: str, min_confidence: float, label: str) -> Tally:
-    from stubmatch.ocr import read_image
+def measure_schedule(found, truth_text: str, min_confidence: float, label: str) -> Tally:
+    from stubmatch.ocr import classify_lines
     from stubmatch.schedule import parse_schedule
 
     truth = parse_schedule(truth_text).trips
-    result = read_image(image, min_confidence, label=label)
+    result = classify_lines(found, min_confidence, label=label)
     tally = Tally(total=len(truth))
     try:
         got = parse_schedule(result.text)
@@ -96,24 +96,24 @@ def measure_schedule(image, truth_text: str, min_confidence: float, label: str) 
         read = got_by_id.get(trip.trip_id)
         if read == trip and trip.trip_id not in told_ids:
             tally.exact += 1
-        elif read is None or trip.trip_id in told_ids or result.review:
+        elif read is None and (result.review or got.issues) or trip.trip_id in told_ids:
             tally.told += 1
             tally.failures.append(f"{label} {trip.trip_id}: not recovered, user told ({len(result.review)} lines in review, {len(got.issues)} warnings)")
         else:
             tally.silent += 1
-            tally.failures.append(f"{label} {trip.trip_id}: parsed with no warning and wrong")
+            tally.failures.append(f"{label} {trip.trip_id}: " + ("not on the page and nothing said" if read is None else "parsed with no warning and wrong"))
     extra = [t for t in got.trips if t.trip_id not in {x.trip_id for x in truth} and not any(t.trip_id in i.message for i in got.issues)]
     tally.silent += len(extra)
     tally.failures.extend(f"{label} {t.trip_id}: a trip that is not in the schedule, no warning" for t in extra)
     return tally
 
 
-def measure_statement(image, truth_text: str, min_confidence: float, label: str) -> Tally:
-    from stubmatch.ocr import read_image
+def measure_statement(found, truth_text: str, min_confidence: float, label: str) -> Tally:
+    from stubmatch.ocr import classify_lines
     from stubmatch.statement import parse_statement
 
     truth = Counter((l.trip, l.code, l.minutes, l.rate, l.amount) for l in parse_statement(truth_text).lines)
-    result = read_image(image, min_confidence, label=label)
+    result = classify_lines(found, min_confidence, label=label)
     got = parse_statement(result.text)
     got_lines = Counter((l.trip, l.code, l.minutes, l.rate, l.amount) for l in got.lines)
     tally = Tally(total=sum(truth.values()))
@@ -133,7 +133,10 @@ def measure_statement(image, truth_text: str, min_confidence: float, label: str)
     return tally
 
 
-def run_measure(min_confidence: float = 80.0, sizes=SIZES, seeds=SEEDS, save_dir: Path | None = None):
+def run_measure(min_confidence: float = 70.0, sizes=SIZES, seeds=SEEDS, save_dir: Path | None = None, cache: dict | None = None):
+    from stubmatch.ocr import ocr_lines
+
+    cache = {} if cache is None else cache
     data = ROOT / "data"
     schedule_text = (data / "schedule.txt").read_text(encoding="utf-8")
     statement_text = (data / "statement.txt").read_text(encoding="utf-8")
@@ -142,11 +145,14 @@ def run_measure(min_confidence: float = 80.0, sizes=SIZES, seeds=SEEDS, save_dir
         for size in sizes:
             tally = Tally()
             for seed in seeds:
-                image = render_text_image(text, size, seed)
-                if save_dir:
-                    save_dir.mkdir(parents=True, exist_ok=True)
-                    image.save(save_dir / f"{kind}_{size}px_seed{seed}.png")
-                tally.add(fn(image, text, min_confidence, f"{kind}-{size}px-seed{seed}"))
+                key = (kind, size, seed)
+                if key not in cache or save_dir:
+                    image = render_text_image(text, size, seed)
+                    if save_dir:
+                        save_dir.mkdir(parents=True, exist_ok=True)
+                        image.save(save_dir / f"{kind}_{size}px_seed{seed}.png")
+                    cache[key] = ocr_lines(image)
+                tally.add(fn(cache[key], text, min_confidence, f"{kind}-{size}px-seed{seed}"))
             table[(kind, size)] = tally
     return table
 
@@ -167,12 +173,19 @@ def format_table(table, min_confidence: float, sizes=SIZES, seeds=SEEDS) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--min-confidence", type=float, default=80.0)
+    parser.add_argument("--min-confidence", type=float, default=70.0)
+    parser.add_argument("--seeds", type=int, nargs="+", default=list(SEEDS), help="noise seeds to render")
+    parser.add_argument("--sweep", action="store_true", help="also show the table at 0, 60, 70, 90 and 95")
     parser.add_argument("--save-dir", type=Path)
     parser.add_argument("--failures", action="store_true", help="list every item that did not come back exactly")
     args = parser.parse_args()
-    table = run_measure(args.min_confidence, save_dir=args.save_dir)
-    print(format_table(table, args.min_confidence))
+    cache: dict = {}
+    seeds = tuple(args.seeds)
+    table = run_measure(args.min_confidence, seeds=seeds, save_dir=args.save_dir, cache=cache)
+    print(format_table(table, args.min_confidence, seeds=seeds))
+    if args.sweep:
+        for threshold in (0, 60, 70, 90, 95):
+            print(format_table(run_measure(threshold, seeds=seeds, cache=cache), threshold, seeds=seeds))
     if args.failures:
         for t in table.values():
             for f in t.failures:

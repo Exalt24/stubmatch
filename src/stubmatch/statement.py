@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from .money import cents, dec, fmt_money
 from .pay import CODES, PayLine
-from .schedule import Issue, fmt_hhmm, parse_hhmm
+from .schedule import UNREADABLE_LINE, Issue, fmt_hhmm, parse_hhmm
 
 HEADER = re.compile(r"^PILOT\s+(\w+)\s+PERIOD\s+(\d{4})-(\d{2})$")
 LINE = re.compile(r"^(\d+)\s+(PAY|PRM|PDM)\s+(TR\d{4})\s+(\d{1,3}:\d{2})\s+([\d,]+\.\d{2})\s+(-?[\d,]+\.\d{2})$")
@@ -39,6 +39,9 @@ def parse_statement(text: str) -> Statement:
     total: Decimal | None = None
     for number, raw in enumerate(text.splitlines(), start=1):
         line = " ".join(raw.split())
+        if line == UNREADABLE_LINE:
+            issues.append(Issue("warning", number, "UNREADABLE_LINE", "a line of the picture could not be read; it is on the manual review list"))
+            continue
         if not line or NOISE.search(line):
             continue
         if (m := HEADER.match(line)) and header is None:

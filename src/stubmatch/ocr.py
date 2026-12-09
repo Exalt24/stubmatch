@@ -7,8 +7,8 @@ The engine returns words with a confidence each. Words are grouped into lines, a
 * it needed confusable characters repaired (an O for a 0 in a date, say): the repair is kept in `corrections`, so it is shown;
 * otherwise it passes through as read.
 
-The text keeps one row per OCR line (a review line becomes an empty row), so line numbers in the parsers' warnings are
-the line numbers of the picture's lines. Nothing here sends the image anywhere: Tesseract runs on this machine.
+The text keeps one row per OCR line (a review line becomes the marker row `[[LINE NOT READ]]`), so line numbers in the
+parsers' warnings are the line numbers of the picture's lines, and a trip with an unread line inside it is an error. Nothing here sends the image anywhere: Tesseract runs on this machine.
 """
 
 from __future__ import annotations
@@ -21,12 +21,13 @@ from pathlib import Path
 
 from . import schedule as _schedule
 from . import statement as _statement
+from .schedule import UNREADABLE_LINE
 from .repair import Correction, repair_line
 
-DEFAULT_MIN_CONFIDENCE = 80.0
+DEFAULT_MIN_CONFIDENCE = 70.0
 WINDOWS_TESSERACT = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tesseract-OCR" / "tesseract.exe"
 TESSERACT_CONFIG = "--psm 6 -c load_system_dawg=0 -c load_freq_dawg=0"
-TARGET_WIDTH = 1400  # the picture is enlarged (never shrunk) so small text is read at a size Tesseract copes with
+TARGET_TEXT_HEIGHT = 20.0  # measured on 12, 16 and 24 px renders: 18 to 30 px lines read best, 36 and 48 read worse
 
 
 class OcrUnavailable(RuntimeError):
@@ -84,13 +85,32 @@ def _engine():
     return pytesseract, Image
 
 
+def text_height(gray) -> float:
+    """Median height in pixels of the bands of dark rows (one band per line of text); 0 when none is found."""
+    import numpy as np
+
+    pixels = np.asarray(gray, dtype=float)
+    ink = (pixels < np.median(pixels) - 60).sum(axis=1) > 2
+    bands, start = [], None
+    for row, dark in enumerate(ink):
+        if dark and start is None:
+            start = row
+        elif not dark and start is not None:
+            bands.append(row - start)
+            start = None
+    return float(np.median(bands)) if bands else 0.0
+
+
 def _prepare(image):
+    """Grey, and resized so a line of text is about TARGET_TEXT_HEIGHT px tall, which is the size Tesseract reads best."""
     from PIL import Image
 
     gray = image.convert("L")
-    if gray.width < TARGET_WIDTH:
-        factor = -(-TARGET_WIDTH // gray.width)
-        gray = gray.resize((gray.width * factor, gray.height * factor), Image.LANCZOS)
+    height = text_height(gray)
+    factor = TARGET_TEXT_HEIGHT / height if height else 1.0
+    factor = min(max(factor, 0.5), 6.0)
+    if abs(factor - 1.0) > 0.05:
+        gray = gray.resize((round(gray.width * factor), round(gray.height * factor)), Image.LANCZOS)
     return gray
 
 
@@ -122,31 +142,34 @@ def fits_a_known_layout(line: str) -> bool:
     return bool(BANNER.search(flat)) or any(rx.match(flat) for rx in KNOWN_LAYOUTS)
 
 
+def classify_lines(found: list[tuple[str, float]], min_confidence: float = DEFAULT_MIN_CONFIDENCE, label: str = "image") -> OcrResult:
+    """Sort OCR lines (text, confidence) into text for the parsers, repairs that were made and a manual-review list."""
+    rows: list[str] = []
+    review: list[ReviewItem] = []
+    corrections: list[Correction] = []
+    for number, (text, conf) in enumerate(found, start=1):
+        if conf < min_confidence:
+            review.append(ReviewItem(label, number, text, conf, f"confidence below {min_confidence:.0f}"))
+            rows.append(UNREADABLE_LINE)
+            continue
+        repaired, fixes = repair_line(text, number)
+        if not fits_a_known_layout(repaired):
+            review.append(ReviewItem(label, number, text, conf, "does not fit any known line layout"))
+            rows.append(UNREADABLE_LINE)
+            continue
+        corrections.extend(fixes)
+        rows.append(repaired)
+    mean = sum(c for _, c in found) / len(found) if found else 0.0
+    return OcrResult("\n".join(rows) + "\n", tuple(review), tuple(corrections), len(found), mean)
+
+
 def read_image(source, min_confidence: float = DEFAULT_MIN_CONFIDENCE, label: str = "image") -> OcrResult:
     """OCR a picture (a path or a PIL image) and sort its lines into text, corrections and a manual-review list."""
     _, Image = _engine()
     image = Image.open(source) if isinstance(source, (str, Path)) else source
     if isinstance(source, (str, Path)):
         label = Path(source).name
-    rows: list[str] = []
-    review: list[ReviewItem] = []
-    corrections: list[Correction] = []
-    confidences: list[float] = []
-    for number, (text, conf) in enumerate(ocr_lines(image), start=1):
-        confidences.append(conf)
-        if conf < min_confidence:
-            review.append(ReviewItem(label, number, text, conf, f"confidence below {min_confidence:.0f}"))
-            rows.append("")
-            continue
-        repaired, fixes = repair_line(text, number)
-        if not fits_a_known_layout(repaired):
-            review.append(ReviewItem(label, number, text, conf, "does not fit any known line layout"))
-            rows.append("")
-            continue
-        corrections.extend(fixes)
-        rows.append(repaired)
-    mean = sum(confidences) / len(confidences) if confidences else 0.0
-    return OcrResult("\n".join(rows) + "\n", tuple(review), tuple(corrections), len(confidences), mean)
+    return classify_lines(ocr_lines(image), min_confidence, label)
 
 
 def read_pdf_pages(path, min_confidence: float = DEFAULT_MIN_CONFIDENCE, dpi: int = 200) -> OcrResult:

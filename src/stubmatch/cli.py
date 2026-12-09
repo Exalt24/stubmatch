@@ -9,7 +9,9 @@ from decimal import Decimal
 
 from .money import dec, fmt_money
 from .pay import expected_lines, published_credit_issues
-from .pdf import NoTextLayerError, read_document
+from .documents import load_document
+from .ocr import DEFAULT_MIN_CONFIDENCE, OcrUnavailable
+from .pdf import NoTextLayerError
 from .rates import RateCardError, load_rate_card
 from .reconcile import reconcile, render_text
 from .schedule import ScheduleError, fmt_hhmm, parse_schedule
@@ -18,6 +20,16 @@ from .statement import parse_statement
 
 def _issue_lines(label: str, issues) -> list[str]:
     return [f"{label} {i.severity} line {i.line}: {i.code}: {i.message}" for i in issues]
+
+
+def _read(path, args):
+    """Text of a document, with a note on stderr for each repair and each line left for manual review."""
+    doc = load_document(path, args.min_confidence)
+    for fix in doc.corrections:
+        print(f"ocr repaired {fix}", file=sys.stderr)
+    for item in doc.review:
+        print(f"ocr manual review: {item}", file=sys.stderr)
+    return doc
 
 
 def _load_card(args):
@@ -33,7 +45,7 @@ def _load_card(args):
 
 
 def cmd_schedule(args) -> int:
-    schedule = parse_schedule(read_document(args.schedule))
+    schedule = parse_schedule(_read(args.schedule, args).text)
     if args.format == "json":
         data = {
             "pilot": schedule.pilot, "month": f"{schedule.year}-{schedule.month:02d}",
@@ -56,8 +68,8 @@ def cmd_schedule(args) -> int:
 
 
 def cmd_audit(args) -> int:
-    schedule = parse_schedule(read_document(args.schedule))
-    statement = parse_statement(read_document(args.statement))
+    schedule = parse_schedule(_read(args.schedule, args).text)
+    statement = parse_statement(_read(args.statement, args).text)
     card = _load_card(args)
     expected = expected_lines(schedule, card)
     rec = reconcile(expected, list(statement.lines))
@@ -83,9 +95,10 @@ def cmd_audit(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="stubmatch", description="Check an invented pilot pay statement against the schedule.")
     sub = p.add_subparsers(dest="command", required=True)
-    s = sub.add_parser("schedule", help="parse a schedule (.txt or text-layer .pdf)")
+    s = sub.add_parser("schedule", help="parse a schedule (.txt, .pdf or a PNG/JPG picture read with OCR)")
     s.add_argument("schedule")
     s.add_argument("--format", choices=("text", "json"), default="text")
+    s.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE, help="OCR lines below this confidence go to manual review")
     s.set_defaults(func=cmd_schedule)
     a = sub.add_parser("audit", help="compare a statement with the pay the schedule should produce")
     a.add_argument("--schedule", required=True)
@@ -93,6 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--rates", required=True, help="rate card JSON")
     a.add_argument("--rate", action="append", metavar="SEAT:FLEET=RATE", help="override one hourly rate, e.g. CA:X50=215.00")
     a.add_argument("--format", choices=("text", "json"), default="text")
+    a.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE, help="OCR lines below this confidence go to manual review")
     a.add_argument("--brief", action="store_true", help="one line per flag, without the explanation")
     a.set_defaults(func=cmd_audit)
     return p
@@ -102,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (ScheduleError, RateCardError, NoTextLayerError, OSError, ValueError) as exc:
+    except (ScheduleError, RateCardError, NoTextLayerError, OcrUnavailable, OSError, ValueError) as exc:
         print(f"stubmatch: {exc}", file=sys.stderr)
         return 2
 

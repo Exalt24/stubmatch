@@ -139,6 +139,7 @@ LEG = re.compile(
 LAYOVER = re.compile(r"^LAYOVER\s+([A-Z]{3})\s+(\d{1,2}:\d{2})\s+HOTEL\s+(.+)$")
 TOTAL = re.compile(r"^TOTAL\s+BLK\s+(\d{1,3}:\d{2})\s+CREDIT\s+(\d{1,3}:\d{2})\s+TAFB\s+(\d{1,3}:\d{2})$")
 NOISE = re.compile(r"(INVENTED SAMPLE DATA|^PAGE\s+\d+)", re.IGNORECASE)
+UNREADABLE_LINE = "[[LINE NOT READ]]"  # what ocr.py leaves where a picture line went to manual review
 
 
 def parse_schedule(text: str) -> Schedule:
@@ -162,12 +163,21 @@ def parse_schedule(text: str) -> Schedule:
             tafb=cur.get("tafb"),
         )
         issues.extend(validate_trip(trip, cur["line"]))
+        if cur["unreadable"]:
+            where = ", ".join(str(n) for n in cur["unreadable"])
+            issues.append(Issue("error", cur["line"], "TRIP_HAS_UNREADABLE_LINE",
+                                f"trip {trip.trip_id}: line {where} could not be read, so the trip may be incomplete or merged with the next one"))
         if any(t.trip_id == trip.trip_id for t in trips):
             issues.append(Issue("error", cur["line"], "DUPLICATE_TRIP", f"trip {trip.trip_id} appears twice"))
         trips.append(trip)
 
     for number, raw in enumerate(text.splitlines(), start=1):
         line = " ".join(raw.split())
+        if line == UNREADABLE_LINE:
+            issues.append(Issue("warning", number, "UNREADABLE_LINE", "a line of the picture could not be read; it is on the manual review list"))
+            if current is not None:
+                current["unreadable"].append(number)
+            continue
         if not line or NOISE.search(line):
             continue
         if (m := HEADER.match(line)) and header is None:
@@ -187,7 +197,7 @@ def parse_schedule(text: str) -> Schedule:
                 continue
             flags = m[3].split()
             current = {
-                "id": m[1], "start": start, "legs": [], "layovers": [], "line": number,
+                "id": m[1], "start": start, "legs": [], "layovers": [], "line": number, "unreadable": [],
                 "premium": "PREM" in flags,
                 "fleet": flags[flags.index("FLEET") + 1] if "FLEET" in flags else None,
             }

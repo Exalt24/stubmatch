@@ -4,15 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stubmatch"
-version = "0.1.0"
-description = "Checks an invented airline pilot pay statement against the schedule: parses text and text-layer PDFs, computes pay in Decimal, flags each discrepancy with its amount."
+version = "0.2.0"
+description = "Checks an invented airline pilot pay statement against the schedule: parses text, PDFs and screenshots (OCR), computes pay in Decimal, flags each discrepancy with its amount, and includes a trip bidding optimizer, an offline calendar and a SQLite store."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = ["pdfplumber>=0.11"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "hypothesis>=6.100", "reportlab>=4"]
+ocr = ["pillow>=10", "numpy>=1.26", "pytesseract>=0.3.10"]
+bid = ["scipy>=1.11", "numpy>=1.26"]
+dev = [
+  "pytest>=8", "hypothesis>=6.100", "reportlab>=4", "playwright>=1.45",
+  "pillow>=10", "numpy>=1.26", "pytesseract>=0.3.10", "scipy>=1.11",
+]
 
 [project.scripts]
 stubmatch = "stubmatch.cli:main"
@@ -23,3 +28,4 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = ["browser: drives a headless browser (Playwright)"]

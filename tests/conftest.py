@@ -31,3 +31,16 @@ def schedule_text():
 @pytest.fixture
 def statement_text():
     return (DATA / "statement.txt").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="session")
+def require_ocr():
+    """Skip OCR tests where the engine is missing, unless STUBMATCH_REQUIRE_OCR is set (CI sets it, so a missing engine fails there)."""
+    import os
+
+    from stubmatch.ocr import ocr_available
+
+    if not ocr_available():
+        if os.environ.get("STUBMATCH_REQUIRE_OCR"):
+            pytest.fail("STUBMATCH_REQUIRE_OCR is set but Tesseract or pytesseract is not available")
+        pytest.skip("Tesseract and pytesseract are not installed")
