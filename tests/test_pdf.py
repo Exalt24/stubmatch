@@ -46,5 +46,5 @@ def test_a_pdf_with_no_text_layer_is_refused_with_a_plain_reason(tmp_path):
     c.rect(50, 50, 200, 200, fill=1)  # a drawn shape and no text: stands in for a scan
     c.showPage()
     c.save()
-    with pytest.raises(NoTextLayerError, match="does not run OCR"):
+    with pytest.raises(NoTextLayerError, match="text layers only"):
         extract_text(pdf)

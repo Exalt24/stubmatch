@@ -1,4 +1,4 @@
-"""Text out of a PDF that has a text layer. Scanned pages (pictures of text) are not read: there is no OCR here."""
+"""Text out of a PDF that has a text layer. Scanned pages (pictures of text) are not read here; documents.load_document falls back to OCR."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def extract_text(path: str | Path) -> str:
             pages.append(page.extract_text() or "")
     text = "\n".join(pages)
     if not text.strip():
-        raise NoTextLayerError(f"{path} has no text layer (a scan or a picture); this tool does not run OCR")
+        raise NoTextLayerError(f"{path} has no text layer (a scan or a picture); extract_text reads text layers only, documents.load_document falls back to OCR")
     return text
 
 
