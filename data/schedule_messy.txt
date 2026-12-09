@@ -1,0 +1,43 @@
+Hi, here is my line for March 2026. Pilot number 0001, Captain, based at ZZA, fleet X50.
+
+Trip TR1001 starts Mar 2.
+  LK101 flies ZZA to ZZB on Mar 2, departs 0600 and lands 0745, block 1:45, aircraft N501LK.
+  LK102 flies ZZB to ZZA on Mar 2, departs 0830 and lands 1015, block 1:45, aircraft N501LK.
+  totals for TR1001: block 3:30, credit 4:00, time away from base 5:15
+
+TR1002 | start Mar 5
+LK211 | ZZA-ZZC | Mar 5 | out 0700 in 0930 | blk 2:30 | N502LK
+LK212 | ZZC-ZZD | Mar 5 | out 1030 in 1215 | blk 1:45 | N502LK
+LK213 | ZZD-ZZA | Mar 6 | out 0900 in 1130 | blk 2:30 | N507LK
+  night in ZZD, 20:45 on the ground, hotel is the Harbor Inn
+  totals for TR1002: block 6:45, credit 8:15, time away from base 29:30
+
+Then there is TR1003, first day Mar 9:
+  - N503LK did LK301, ZZA -> ZZB, Mar 9, 0500-0645 (1:45 block)
+  - N503LK did LK302, ZZB -> ZZE, Mar 9, 0745-1005 (2:20 block)
+  - N503LK did LK303, ZZE -> ZZA, Mar 9, 1105-1345 (2:40 block)
+  totals for TR1003: block 6:45, credit 6:45, time away from base 9:45
+
+Trip TR1004 starts Mar 12 (premium pairing).
+  LK401 flies ZZA to ZZF on Mar 12, departs 0800 and lands 1100, block 3:00, aircraft N504LK.
+  LK402 flies ZZF to ZZA on Mar 12, departs 1200 and lands 1500, block 3:00, aircraft N504LK.
+  totals for TR1004: block 6:00, credit 6:00, time away from base 8:00
+
+TR1005 | start Mar 15
+LK501 | ZZA-ZZB | Mar 15 | out 0600 in 0800 | blk 2:00 | N501LK
+LK502 | ZZB-ZZA | Mar 15 | out 0900 in 1100 | blk 2:00 | N501LK
+  totals for TR1005: block 4:00, credit 4:00, time away from base 6:00
+
+Then there is TR1006, first day Mar 18:
+  - N505LK did LK601, ZZA -> ZZG, Mar 18, 0600-0930 (3:30 block)
+  - N505LK did LK602, ZZG -> ZZH, Mar 18, 1030-1200 (1:30 block)
+  - N506LK did LK603, ZZH -> ZZA, Mar 19, 1000-1330 (3:30 block)
+  night in ZZH, 22:00 on the ground, hotel is the Dune Lodge
+  totals for TR1006: block 8:30, credit 9:00, time away from base 32:30
+
+Trip TR1007 starts Mar 22.
+  LK701 flies ZZA to ZZB on Mar 22, departs 0700 and lands 0945, block 2:45, aircraft N502LK.
+  LK702 flies ZZB to ZZA on Mar 22, departs 1045 and lands 1330, block 2:45, aircraft N502LK.
+  totals for TR1007: block 5:30, credit 5:30, time away from base 7:30
+
+Thanks!
