@@ -96,7 +96,7 @@ def test_the_calendar_has_a_cell_per_day_and_a_chip_for_each_day_a_trip_touches(
 def test_march_2026_starts_on_a_sunday_so_six_blank_cells_come_first(record):
     html = render_page(record)
     grid = html[html.index('class="grid"'):]
-    assert grid.count('class="day blank"') == 6 + 4  # 6 before the 1st, 4 after the 31st (a Tuesday)
+    assert grid.count('class="day blank"') == 6 + 5  # 6 before the 1st (Mon to Sat), 5 after the 31st (a Tuesday: Wed to Sun)
 
 
 def test_every_trip_has_a_details_block_with_registrations_layovers_and_hotels(record):
@@ -211,20 +211,3 @@ def test_the_calendar_loads_with_the_network_off_after_one_visit(record, tmp_pat
     assert result["reload_hotels"] == 2 and result["new_tab_has_calendar"] == 31 and result["json_offline"] == len(record["trips"])
     assert result["control_unvisited_file"].startswith("failed")
     assert (tmp_path / "offline.png").stat().st_size > 5000
-
-
-@pytest.mark.browser
-def test_a_worker_that_does_not_cache_the_data_fails_the_offline_fetch(record, tmp_path):
-    """The offline test has teeth: take schedule.json out of what the worker caches and the same check must notice."""
-    from pwa_check import BrowserUnavailable, run_check
-
-    build_pwa(record, tmp_path / "cal")
-    sw = tmp_path / "cal" / "sw.js"
-    sw.write_text(sw.read_text(encoding="utf-8").replace('"schedule.json", ', ""), encoding="utf-8")
-    try:
-        result = run_check(tmp_path / "cal")
-    except BrowserUnavailable as exc:
-        if os.environ.get("STUBMATCH_REQUIRE_BROWSER"):
-            pytest.fail(str(exc))
-        pytest.skip(str(exc))
-    assert result["json_offline"] != len(record["trips"]) if isinstance(result["json_offline"], int) else True

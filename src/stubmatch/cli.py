@@ -150,6 +150,74 @@ def cmd_pwa(args) -> int:
     return 0
 
 
+def cmd_parse(args) -> int:
+    from .llm import LlmConfig, parse_messy
+    from .records import schedule_to_dict
+
+    text = _read(args.text, args).text
+    config = None
+    if args.llm:
+        config = LlmConfig.from_env()
+        if config is None:
+            print("stubmatch: --llm needs STUBMATCH_LLM_API_KEY or GROQ_API_KEY in the environment", file=sys.stderr)
+            return 2
+        print(f"sending the pasted text to {config.host} ({config.model}); use invented or non-sensitive text only", file=sys.stderr)
+    outcome = parse_messy(text, config)
+    for note in outcome.notes:
+        print(f"note: {note}", file=sys.stderr)
+    for item in outcome.review:
+        print(f"manual review: {item}", file=sys.stderr)
+    if args.format == "json":
+        print(json.dumps({"source": outcome.source, "complete": outcome.complete,
+                          "schedule": schedule_to_dict(outcome.schedule) if outcome.schedule else None,
+                          "review": [str(i) for i in outcome.review], "notes": list(outcome.notes)}, indent=2))
+    else:
+        if outcome.schedule:
+            print(f"read by: {outcome.source}  complete: {outcome.complete}  pilot {outcome.schedule.pilot}  {outcome.schedule.year}-{outcome.schedule.month:02d}")
+            for t in outcome.schedule.trips:
+                print(f"{t.trip_id}  {t.start.isoformat()}  {len(t.legs)} legs  block {fmt_hhmm(t.block_flown)}")
+        else:
+            print(f"read by: none  {len(outcome.review)} lines are on the manual review list")
+    return 0 if outcome.complete else 2
+
+
+def cmd_db(args) -> int:
+    from . import db as store
+
+    conn = store.connect(args.db)
+    if args.db_command == "import":
+        sched_doc, stmt_doc = _read(args.schedule, args), _read(args.statement, args)
+        schedule, statement = parse_schedule(sched_doc.text), parse_statement(stmt_doc.text)
+        errors = [i for i in schedule.issues + statement.issues if i.severity == "error"]
+        if errors:
+            for line in _issue_lines("input", errors):
+                print(line, file=sys.stderr)
+            print("stubmatch: an input has errors, so nothing was stored", file=sys.stderr)
+            return 2
+        result = store.audit_and_store(conn, schedule, sched_doc.text, statement, stmt_doc.text, _load_card(args))
+        store.store_review_items(conn, list(sched_doc.review) + list(stmt_doc.review))
+        word = "stored" if result.created else "already stored, nothing added"
+        print(f"audit {result.audit_id} {word}: expected {fmt_money(result.expected_total)}, actual {fmt_money(result.actual_total)}, {result.open_flags} open flags")
+        return 0
+    if args.db_command == "resolve":
+        try:
+            store.set_status(conn, args.id, args.status, args.note)
+        except KeyError as exc:
+            print(f"stubmatch: {exc.args[0]}", file=sys.stderr)
+            return 2
+        print(f"discrepancy {args.id} is now {args.status}")
+        return 0
+    rows = store.open_discrepancies(conn)
+    if args.format == "json":
+        print(json.dumps({"open": [{**r.__dict__, "expected": str(r.expected), "actual": str(r.actual), "amount": str(r.amount)} for r in rows],
+                          "total": str(store.open_total(conn))}, indent=2))
+    else:
+        print(f"{len(rows)} open discrepancies, total {fmt_money(store.open_total(conn))}")
+        for r in rows:
+            print(f"#{r.id:<3} {r.period} {r.trip} {r.code} {r.kind:<16} expected {fmt_money(r.expected):>9} actual {fmt_money(r.actual):>9} diff {fmt_money(r.amount):>9}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="stubmatch", description="Check an invented pilot pay statement against the schedule.")
     sub = p.add_subparsers(dest="command", required=True)
@@ -167,6 +235,30 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE, help="OCR lines below this confidence go to manual review")
     a.add_argument("--brief", action="store_true", help="one line per flag, without the explanation")
     a.set_defaults(func=cmd_audit)
+    d = sub.add_parser("db", help="a local SQLite store: import and audit, list open discrepancies, mark one resolved")
+    dsub = d.add_subparsers(dest="db_command", required=True)
+    di = dsub.add_parser("import", help="import a schedule and a statement, audit them and store every flag (safe to repeat)")
+    di.add_argument("--db", required=True)
+    di.add_argument("--schedule", required=True)
+    di.add_argument("--statement", required=True)
+    di.add_argument("--rates", required=True)
+    di.add_argument("--rate", action="append", metavar="SEAT:FLEET=RATE")
+    di.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE)
+    do = dsub.add_parser("open", help="every open discrepancy with its amount")
+    do.add_argument("--db", required=True)
+    do.add_argument("--format", choices=("text", "json"), default="text")
+    dr = dsub.add_parser("resolve", help="set the status of one discrepancy")
+    dr.add_argument("--db", required=True)
+    dr.add_argument("id", type=int)
+    dr.add_argument("--status", choices=("open", "resolved", "disputed"), default="resolved")
+    dr.add_argument("--note")
+    d.set_defaults(func=cmd_db)
+    m = sub.add_parser("parse", help="read messy pasted schedule text: a language model when --llm is given, then the rule parser, then a manual review list")
+    m.add_argument("text", help="a text file, PDF or picture holding the pasted schedule")
+    m.add_argument("--llm", action="store_true", help="send the text to the model named by the environment (invented or non-sensitive text only)")
+    m.add_argument("--format", choices=("text", "json"), default="text")
+    m.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE)
+    m.set_defaults(func=cmd_parse)
     w = sub.add_parser("pwa", help="build an offline calendar (static page, manifest, service worker) from a schedule")
     w.add_argument("schedule")
     w.add_argument("--out", required=True, help="folder to write the calendar into")
