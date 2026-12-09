@@ -128,6 +128,28 @@ def cmd_bid(args) -> int:
     return 0 if not broken else 2
 
 
+def cmd_pwa(args) -> int:
+    from .pwa import build_pwa
+    from .records import RecordError, schedule_from_dict, schedule_to_dict
+
+    schedule = parse_schedule(_read(args.schedule, args).text)
+    errors = [i for i in schedule.issues if i.severity == "error"]
+    for line in _issue_lines("schedule", schedule.issues):
+        print(line, file=sys.stderr)
+    if errors:
+        print("stubmatch: the schedule has errors, so no calendar was built", file=sys.stderr)
+        return 2
+    record = schedule_to_dict(schedule)
+    try:
+        schedule_from_dict(record)
+    except RecordError as exc:
+        print(f"stubmatch: {exc}", file=sys.stderr)
+        return 2
+    written = build_pwa(record, args.out)
+    print(f"wrote {len(written)} files to {args.out}: serve that folder over http (python -m http.server) and open it once; after that it loads with the network off")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="stubmatch", description="Check an invented pilot pay statement against the schedule.")
     sub = p.add_subparsers(dest="command", required=True)
@@ -145,6 +167,11 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE, help="OCR lines below this confidence go to manual review")
     a.add_argument("--brief", action="store_true", help="one line per flag, without the explanation")
     a.set_defaults(func=cmd_audit)
+    w = sub.add_parser("pwa", help="build an offline calendar (static page, manifest, service worker) from a schedule")
+    w.add_argument("schedule")
+    w.add_argument("--out", required=True, help="folder to write the calendar into")
+    w.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE)
+    w.set_defaults(func=cmd_pwa)
     b = sub.add_parser("bid", help="lab model: choose a month of invented open trips with an integer program, optionally find swaps (needs the bid extra)")
     b.add_argument("--trips", type=int, default=40, help="how many invented open trips")
     b.add_argument("--seed", type=int, default=1)
