@@ -1,0 +1,15 @@
+Pilot 0001  2026-03  (15 expected lines, 13 on the statement)
+Expected pay      9,976.79
+Actual pay        9,323.46
+Net                -653.33  (underpaid)
+Flagged lines            8
+
+trip   line flag              expected    actual      diff
+TR1002 PAY  WRONG_RATE        1,732.50  1,691.25    -41.25
+TR1003 PAY  SHORT_CREDIT      1,417.50  1,312.50   -105.00
+TR1004 PAY  MISSING_TRIP      1,260.00      0.00 -1,260.00
+TR1004 PDM  MISSING_TRIP         17.20      0.00    -17.20
+TR1004 PRM  MISSING_TRIP        630.00      0.00   -630.00
+TR1005 PAY  DUPLICATE_LINE      840.00  1,680.00    840.00
+TR1006 PDM  MISSING_LINE         69.88      0.00    -69.88
+TR1099 PAY  UNEXPECTED_TRIP       0.00    630.00    630.00

@@ -1,0 +1,10 @@
+{
+  "note": "Invented rates for an invented airline. Strings, because money is never a float.",
+  "hourly": {
+    "CA": { "X50": "210.00", "X70": "228.50" },
+    "FO": { "X50": "142.00", "X70": "155.00" }
+  },
+  "min_daily_credit": "4:00",
+  "per_diem_per_hour": "2.15",
+  "premium_multiplier": "1.5"
+}
