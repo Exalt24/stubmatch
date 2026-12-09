@@ -272,3 +272,22 @@ def test_swapping_from_an_illegal_start_or_with_a_shared_trip_is_refused():
         find_swaps((t1, t2), pa, ["T1", "T2"], pb, [])
     with pytest.raises(BiddingError, match="same trip"):
         find_swaps((t1, t2), pa, ["T1"], pb, ["T1"])
+
+
+def test_the_bid_command_prints_a_roster_the_independent_check_accepts(capsys):
+    from stubmatch.cli import main
+
+    code = main(["bid", "--trips", "30", "--seed", "2", "--swap"])
+    out = capsys.readouterr().out
+    assert code == 0 and "Lab model with invented rules" in out and "no rule broken" in out and "swap finder:" in out
+
+
+def test_the_bid_command_is_repeatable_for_one_seed(capsys):
+    from stubmatch.cli import main
+
+    main(["bid", "--trips", "25", "--seed", "5"])
+    first = capsys.readouterr().out
+    main(["bid", "--trips", "25", "--seed", "5"])
+    second = capsys.readouterr().out
+    strip = lambda text: [l for l in text.splitlines() if "optimal in" not in l]  # the solve time differs run to run
+    assert strip(first) == strip(second)

@@ -92,6 +92,42 @@ def cmd_audit(args) -> int:
     return 1 if rec.discrepancies else 0
 
 
+def cmd_bid(args) -> int:
+    from .bidding import Pilot, Problem, apply_swaps, generate_open_trips, generate_pilot, roster_value, solve, violations
+
+    print("Lab model with invented rules: not an airline's bidding system.")
+    trips = generate_open_trips(args.trips, args.seed)
+    by_id = {t.trip_id: t for t in trips}
+    max_credit, min_rest = int(args.max_credit * 60), int(args.min_rest * 60)
+    pilot = generate_pilot("A", trips, args.seed + 1, max_credit=max_credit, min_rest=min_rest, days_off=args.days_off)
+    problem = Problem(trips, pilot)
+    best = solve(problem, time_limit=args.time_limit)
+    print(f"{len(trips)} open trips, pilot A wants {len(pilot.prefs)}, {len(problem.eligible)} are eligible; "
+          f"limits: {args.max_credit:g} h credit, {args.min_rest:g} h rest, {args.days_off} days off, {len(pilot.limits.blackout_days)} blackout days")
+    print(f"picked {len(best.trip_ids)} trips, credit {fmt_hhmm(best.credit)}, preference-weighted credit {best.value}, "
+          f"{'optimal' if best.optimal else 'best found before the time limit'} in {best.seconds:.2f}s")
+    for trip_id in sorted(best.trip_ids, key=lambda i: by_id[i].start):
+        t = by_id[trip_id]
+        print(f"  {trip_id}  {t.start:%d%b %H:%M} to {t.end:%d%b %H:%M}  credit {fmt_hhmm(t.credit)}  weight {pilot.prefs[trip_id]}")
+    broken = violations(problem, best.trip_ids)
+    print(f"independent rule check: {'no rule broken' if not broken else broken}")
+    if args.swap:
+        other = generate_pilot("B", trips, args.seed + 2, max_credit=max_credit, min_rest=min_rest, days_off=args.days_off)
+        left = Pilot("B", {k: v for k, v in other.prefs.items() if k not in best.trip_ids}, other.limits)
+        roster_b = solve(Problem(trips, left), time_limit=args.time_limit).trip_ids
+        now_a = generate_pilot("A", trips, args.seed + 3, max_credit=max_credit, min_rest=min_rest, days_off=args.days_off)
+        now_b = generate_pilot("B", trips, args.seed + 4, max_credit=max_credit, min_rest=min_rest, days_off=args.days_off)
+        pa = Pilot("A", {**now_a.prefs, **{t: pilot.prefs[t] for t in best.trip_ids if t not in now_a.prefs}}, pilot.limits)
+        pb = Pilot("B", {**now_b.prefs, **{t: other.prefs[t] for t in roster_b if t not in now_b.prefs}}, other.limits)
+        made, final_a, final_b = apply_swaps(trips, pa, best.trip_ids, pb, roster_b)
+        print(f"swap finder: A holds {len(best.trip_ids)}, B holds {len(roster_b)}, both have changed their weights since the award; {len(made)} swap(s) help both")
+        for s in made:
+            print(f"  A gives {s.give_a} and gets {s.give_b}: A +{s.gain_a}, B +{s.gain_b}")
+        print(f"  A value {roster_value(Problem(trips, pa), best.trip_ids)} -> {roster_value(Problem(trips, pa), final_a)}, "
+              f"B value {roster_value(Problem(trips, pb), roster_b)} -> {roster_value(Problem(trips, pb), final_b)}")
+    return 0 if not broken else 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="stubmatch", description="Check an invented pilot pay statement against the schedule.")
     sub = p.add_subparsers(dest="command", required=True)
@@ -109,6 +145,15 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE, help="OCR lines below this confidence go to manual review")
     a.add_argument("--brief", action="store_true", help="one line per flag, without the explanation")
     a.set_defaults(func=cmd_audit)
+    b = sub.add_parser("bid", help="lab model: choose a month of invented open trips with an integer program, optionally find swaps (needs the bid extra)")
+    b.add_argument("--trips", type=int, default=40, help="how many invented open trips")
+    b.add_argument("--seed", type=int, default=1)
+    b.add_argument("--max-credit", type=float, default=85, help="hours of credit the pilot will fly")
+    b.add_argument("--min-rest", type=float, default=10, help="hours of rest between trips")
+    b.add_argument("--days-off", type=int, default=10)
+    b.add_argument("--time-limit", type=float, default=60, help="seconds the solver may use")
+    b.add_argument("--swap", action="store_true", help="also look for swaps between two pilots")
+    b.set_defaults(func=cmd_bid)
     return p
 
 
