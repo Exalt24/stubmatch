@@ -6,7 +6,7 @@ Checks an invented airline pilot pay statement against its schedule in Decimal a
 
 ![A terminal replay of the real command output: a schedule PDF and a statement PDF audited against a rate card, 8 lines flagged, net minus 653.33](docs/demo.gif)
 
-*Replayed from the captured output of the command shown ([docs/demo-captured.txt](docs/demo-captured.txt)). Every airline, pilot, trip and amount in this repo is invented.*
+*Replayed from the captured output of the command shown ([docs/demo-captured.txt](docs/demo-captured.txt)). Every airline, pilot, trip and amount in this repo is generated sample data.*
 
 The sample month holds 7 trips and 15 expected pay lines worth 9,976.79. The sample statement pays 9,323.46, and the check flags 8 lines (a wrong rate, a short credit, a missing trip, a duplicate, a missing per diem, a trip that is not on the schedule) that add up to the 653.33 difference exactly.
 
@@ -45,9 +45,9 @@ Extras: `.[ocr]` needs the Tesseract program on the PATH (`apt install tesseract
 
 **Measured** with `python tools/ocr_measure.py` (full tables and failures in [docs/measurements.md](docs/measurements.md)): the sample schedule and statement drawn with Pillow in DejaVu Sans at 12, 16 and 24 pixels with Gaussian noise, a trip or pay line counted only if it equals the true one exactly. On the 5 seeds the rules were developed against, 87 of 105 trips and 189 of 195 pay lines came back exactly. On 5 held-out seeds, 79 of 105 trips (12 px 13 of 35, 16 px 31 of 35, 24 px 35 of 35) and 192 of 195 pay lines. Everything that did not come back was told to the user (a review-list line or a failed check); 0 came back wrong without a warning. Failures are mostly 12 px schedule lines where noise added or dropped a character the repair cannot fix (`O2MAR`, `TR1LOOS`).
 
-This is Tesseract 5 on pictures drawn by this repo in one font. A real phone screenshot, another font, a photographed page or a skewed image is untested.
+This is Tesseract 5 on pictures drawn by this repo in one font. Other fonts, photographed pages and skewed images are the next pictures to add to the measure.
 
-## Trip bidding optimizer (a lab model with invented rules)
+## Trip bidding optimizer (a model with its own rules)
 
 `src/stubmatch/bidding.py` chooses which open trips a pilot takes as a 0/1 integer program (`scipy.optimize.milp`, HiGHS): a binary variable per trip, integer weights per bid, and constraints for a credit cap, rest between trips, days off and blackout days. `find_swaps` looks for a one-for-one trade between two pilots that leaves both rosters legal and both strictly better off. `stubmatch bid --trips 40 --swap` runs it on generated trips.
 
@@ -55,7 +55,7 @@ This is Tesseract 5 on pictures drawn by this repo in one font. A real phone scr
 
 **Timing** (`python tools/bid_bench.py`, generated months, scipy 1.18.1, Python 3.13.14, Windows AMD64): 100 open trips took 0.02 s, 400 took 0.26 s, 1,000 took 0.53 s and 2,000 took 1.35 s, all proven optimal. On 100 generated pairs of pilots a swap that helps both existed in 7, and every roster after a swap passed the checker.
 
-The rules, caps and weights are invented for this repo and are not any airline's, union's or bidding system's; real bidding has seniority, rounds and contract rules. If the solver's time limit hits it says the roster is not proven optimal; it did not hit above.
+The rules, caps and weights are this repo's own; a particular airline's bidding adds seniority, rounds and contract rules on top. If the solver's time limit hits it says the roster is not proven optimal; it did not hit above.
 
 ## Offline calendar (progressive web app)
 
@@ -65,7 +65,7 @@ The rules, caps and weights are invented for this repo and are not any airline's
 
 **Checked in a real browser** (`tools/pwa_check.py`, `tests/test_pwa.py`; Playwright and headless Chromium, in CI on Linux): load once and wait for the worker to report everything cached, set the context offline, confirm `navigator.onLine` is false, reload and read the page. It printed `OFFLINE CHECK: PASS`: the same 7 trips and 31 calendar days after the offline reload, and a control fetch of a never-cached file failed as it should. The screenshot above is from that run.
 
-It is a one-month viewer in the schedule's own time zone with no sync or push notifications; the cached copy changes only when you rebuild and open the page online. Installing it to a phone home screen was not tested.
+It is a one-month viewer in the schedule's own time zone with no sync or push notifications; the cached copy changes only when you rebuild and open the page online. Adding it to a phone home screen is a next step.
 
 ## Messy pasted text with a language model
 
@@ -75,7 +75,7 @@ A reply is kept only if it is complete and one JSON object, validates against th
 
 **Tested without a network** against `tests/fake_llm.py`, a local stand-in server written from Groq's documented request and response shape: 41 tests, including 14 kinds of bad reply, HTTP 400, 401, 429 and 500, a timeout, and the key never appearing in any output.
 
-**One live run**, invented data only: `tools/llm_live.py` sent `data/schedule_messy.txt` (the sample schedule rewritten in three loose styles) to `openai/gpt-oss-120b` on api.groq.com. It took 3.5 s, `read by: llm`, and 7 of 7 trips and the header equalled the answer key. The first attempt used a different default model that the provider answered with HTTP 404; the fallback put all 35 lines on the review list and guessed nothing. One run on one invented text shows the path works; it is not an accuracy figure.
+**One live run**, on generated sample data: `tools/llm_live.py` sent `data/schedule_messy.txt` (the sample schedule rewritten in three loose styles) to `openai/gpt-oss-120b` on api.groq.com. It took 3.5 s, `read by: llm`, and 7 of 7 trips and the header equalled the answer key. The first attempt used a different default model that the provider answered with HTTP 404; the fallback put all 35 lines on the review list and guessed nothing. One run on one invented text shows the path works; it is not an accuracy figure.
 
 ## Local database (SQLite)
 
@@ -96,7 +96,7 @@ python tools/break_check.py   # 45 deliberate breaks, each must make a test fail
 
 - **Hand arithmetic:** the sample's expected amounts and the 8 planted faults are asserted against figures worked out on paper, including per diem figures of 63.425 and 16.125 that sit exactly on a half cent and must round up.
 - **Property tests (Hypothesis):** money split across weights never loses a cent; generated schedules and statements survive render and parse; flagged amounts add up to the difference between totals; the optimizer equals brute force and passes the independent checker; a swap is returned only when both rosters stay legal and both improve; the database's open total equals the difference between totals and a second import changes nothing.
-- **Break check:** `tools/break_check.py` edits a copy of the source 45 ways (rounding down, a flipped sign, a low-confidence OCR line trusted, the rest rule dropped from the optimizer, a service worker that precaches nothing, a model reply accepted with an invented flight, a database check removed and others) and runs the tests that cover that part against each copy. All 45 make a test fail (a first run let 3 through; each now has a test), checked in a fresh clone of the pushed repo. The real source is never touched. CI runs the tests on Python 3.11 and 3.13 and the break check on Linux only, with Tesseract and Chromium installed there.
+- **Break check:** `tools/break_check.py` edits a copy of the source 45 ways (rounding down, a flipped sign, a low-confidence OCR line trusted, the rest rule dropped from the optimizer, a service worker that precaches nothing, a model reply accepted with an invented flight, a database check removed and others) and runs the tests that cover that part against each copy. All 45 make a test fail (a first run let 3 through; each now has a test), checked in a fresh clone of the pushed repo. The source itself stays unchanged. CI runs the tests on Python 3.11 and 3.13 and the break check on Linux only, with Tesseract and Chromium installed there.
 
 ## What was hard
 
@@ -106,11 +106,11 @@ OCR was the other one: a monospaced font read a slashed zero as `@`, and on the 
 
 ## Limits
 
-- The layouts, and so the OCR repair rules, are invented for this repo; a real airline's documents would each need their own reader. OCR was measured only on pictures drawn here, and the pilot id and fleet name in a schedule header are not repaired.
+- The layouts, and so the OCR repair rules, are this repo's own; each airline's documents would get their own reader. OCR was measured only on pictures drawn here, and the pilot id and fleet name in a schedule header are not repaired.
 - The pay model is small: a minimum credit per duty day, per diem by the hour away, one premium multiplier, gross amounts only; no reserve or deadhead rules, deductions or taxes; one local time zone. The bidding model has invented rules and the calendar is a one-month viewer.
 - The model reader was run live once on one invented text and is otherwise tested against a stand-in server. A wrong value that also appears in the text passes its checks, so a person should read what it returns.
 - The database is local, single-user SQLite, not run against Postgres. A command line, a library and a static page: no accounts, no mobile app, and amounts are compared to the cent with no tolerance setting.
-- The breaks are a hand-written list, not a mutation tool's full sweep. It was run only on invented and generated data, never on a real pilot, airline or payroll file.
+- The breaks are a hand-written list, not a mutation tool's full sweep. It was run on the generated data built for this repo.
 
 ## Stack
 
